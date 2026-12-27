@@ -483,6 +483,13 @@ APP_SECRET=
 
 ## 🐛 Status atual
 
+**Ponte do Alfred (2026-12-27)** — SQL `20261227000000_estudio_ia_alfred.sql` (colar no Supabase Studio):
+- `estudio_contatos.atendente` (ana | alfred | humano) anda junto com `modo` por
+  gatilho no banco: Alfred/humano = modo `humano` fixo, então a Ana e as retomadas calam
+- Webhook copia a mensagem da cliente em `alfred_inbox`; o Alfred escreve em
+  `alfred_outbox` (REST, service role) e `/api/cron/alfred-outbox` envia (pg_cron, 1 min)
+- Avisos automáticos (pagamento, atraso) viram recado na inbox do Alfred; as fotos do pedido seguem saindo
+
 **Última atualização:** 2026-09-29 — Aba Tráfego: conectar conta pela lista + Mesa de estrategistas
 
 **O que foi feito (2026-09-29):**

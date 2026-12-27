@@ -106,7 +106,7 @@ const tests: Record<string, () => void | Promise<void>> = {
     assert.ok(t.includes('webmParaOgg(new Uint8Array(await blob.arrayBuffer()))'))
     assert.ok(t.includes('setInterval(carregar, 5000)') && t.includes('setInterval(tick, 3000)'))
     assert.ok(t.includes("navigator.serviceWorker.register('/sw-estudio.js')"))
-    assert.ok(t.includes("definirAtendimentoChat(c.id, 'ana')") && t.includes("definirAtendimentoChat(c.id, 'luis')"))
+    assert.ok(t.includes('definirAtendimentoChat(c.id, quem)') && ["['ana', 'ana'", "['alfred', 'alfred'", "['luis', 'humano'"].every(x => t.includes(x)))
     assert.ok(t.includes('uploadToSignedUrl(up.path, up.token, arquivo'))
   },
   'PWA: manifest abre no chat e passa sem login; despachante conhece as ações do chat': () => {

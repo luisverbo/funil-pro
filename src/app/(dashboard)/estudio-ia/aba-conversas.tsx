@@ -40,6 +40,13 @@ const quando = (iso: string) => {
   return mesmoDia ? hora(iso) : d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' })
 }
 
+/** [quem na ação, atendente no banco, rótulo, cor] */
+const ATENDENTES = [
+  ['ana', 'ana', '🤖 Ana', 'bg-violet-600'],
+  ['alfred', 'alfred', '🎩 Alfred', 'bg-amber-600'],
+  ['luis', 'humano', '👤 Humano', 'bg-sky-600'],
+] as const
+
 export function AbaConversas() {
   const [lista, setLista] = useState<Lista | null>(null)
   const [busca, setBusca] = useState('')
@@ -125,7 +132,7 @@ export function AbaConversas() {
   }, [abertaId, recarregarAberta])
 
   const visiveis = useMemo(() => (lista ?? []).filter(c =>
-    filtro === 'todas' ? true : filtro === 'naolidas' ? c.nao_lidas > 0 : (c.modo === 'humano' || c.precisa_humano)), [lista, filtro])
+    filtro === 'todas' ? true : filtro === 'naolidas' ? c.nao_lidas > 0 : ((c.modo === 'humano' && c.atendente !== 'alfred') || c.precisa_humano)), [lista, filtro])
 
   const contato = aberta?.contato?.id === abertaId ? aberta.contato : undefined
 
@@ -171,7 +178,7 @@ export function AbaConversas() {
                   </span>
                   <span className="mt-1 flex flex-wrap gap-1">
                     {c.precisa_humano && <Selo cor="bg-red-100 text-red-700">🙋 precisa de você</Selo>}
-                    {c.encerrada_em ? <Selo cor="bg-slate-200 text-slate-600">🚫 encerrada{c.encerrada_motivo?.startsWith('robô') ? ' · robô' : ''}</Selo> : <Selo cor={c.modo === 'humano' ? 'bg-sky-100 text-sky-700' : 'bg-violet-100 text-violet-700'}>{c.modo === 'humano' ? '👤 você' : '🤖 Ana'}{c.etapa ? ` · ${c.etapa}` : ''}</Selo>}
+                    {c.encerrada_em ? <Selo cor="bg-slate-200 text-slate-600">🚫 encerrada{c.encerrada_motivo?.startsWith('robô') ? ' · robô' : ''}</Selo> : <Selo cor={c.atendente === 'alfred' ? 'bg-amber-100 text-amber-800' : c.modo === 'humano' ? 'bg-sky-100 text-sky-700' : 'bg-violet-100 text-violet-700'}>{c.atendente === 'alfred' ? '🎩 Alfred' : c.modo === 'humano' ? '👤 você' : '🤖 Ana'}{c.etapa ? ` · ${c.etapa}` : ''}</Selo>}
                     {c.pedido_status && <Selo cor="bg-amber-100 text-amber-800">{STATUS_PEDIDO[c.pedido_status] ?? c.pedido_status}</Selo>}
                     {c.origem === 'anuncio' && <Selo cor="bg-slate-100 text-slate-600">anúncio</Selo>}
                   </span>
@@ -306,19 +313,24 @@ function Conversa({ aberta, painel, setPainel, voltar, recarregar, setErro }: {
               title="A Ana para de responder até você reabrir"
               className="shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50">🚫 Encerrar</button>
           )}
-          {c.modo === 'humano' ? (
-            <button onClick={() => acao(() => definirAtendimentoChat(c.id, 'ana'))} disabled={enviando}
-              className="shrink-0 rounded-lg bg-violet-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-50">{c.encerrada_em ? '↩ Reabrir p/ Ana' : '🤖 Devolver p/ Ana'}</button>
-          ) : (
-            <button onClick={() => acao(() => definirAtendimentoChat(c.id, 'luis'))} disabled={enviando}
-              className="shrink-0 rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50">👤 Assumir</button>
-          )}
+          <div role="group" aria-label="Quem atende" className="flex shrink-0 overflow-hidden rounded-lg border border-slate-300">
+            {ATENDENTES.map(([quem, chave, rotulo, cor]) => {
+              const ativo = !c.encerrada_em && c.atendente === chave
+              return (
+                <button key={chave} aria-pressed={ativo} disabled={enviando || (ativo && (chave !== 'humano' || c.humano_fixo))}
+                  onClick={() => acao(() => definirAtendimentoChat(c.id, quem))}
+                  className={`px-2.5 py-1.5 text-xs font-semibold ${ativo ? `${cor} text-white` : 'bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-50'}`}>{rotulo}</button>
+              )
+            })}
+          </div>
           <button onClick={() => setPainel(!painel)} className="shrink-0 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200">ⓘ</button>
         </header>
         {c.encerrada_em ? (
           <p className="bg-slate-100 px-3 py-1.5 text-center text-[11px] text-slate-700">
             🚫 Conversa encerrada{c.encerrada_motivo && c.encerrada_motivo !== 'manual' ? ` (${c.encerrada_motivo})` : ''} — a Ana não responde e não gasta IA. Mensagens novas só ficam registradas.
           </p>
+        ) : c.atendente === 'alfred' ? (
+          <p className="bg-amber-50 px-3 py-1.5 text-center text-[11px] text-amber-900">O Alfred está atendendo — a Ana não responde nem cobra até você trocar aqui em cima.</p>
         ) : c.modo === 'humano' && (
           <p className="bg-sky-50 px-3 py-1.5 text-center text-[11px] text-sky-800">
             Você está atendendo — a Ana não responde{c.humano_fixo ? ' até você devolver.' : ' (volta sozinha após 2 h sem mensagem sua).'}
@@ -367,7 +379,7 @@ function Conversa({ aberta, painel, setPainel, voltar, recarregar, setErro }: {
 
 function Bolha({ m }: { m: Msg }) {
   const minha = m.direcao === 'saida'
-  const autor = minha ? (m.autor === 'ana' ? '🤖 Ana' : m.autor === 'luis' ? 'Você' : 'Sistema') : null
+  const autor = minha ? (m.autor === 'ana' ? '🤖 Ana' : m.autor === 'alfred' ? '🎩 Alfred' : m.autor === 'luis' ? 'Você' : 'Sistema') : null
   const legenda = m.texto && !m.texto.startsWith('[') ? m.texto : null
   return (
     <div className={`flex ${minha ? 'justify-end' : 'justify-start'}`}>

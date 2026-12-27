@@ -26,7 +26,7 @@ const ROTULO: Record<string, string> = { imagem: '[foto]', audio: '[áudio]', vi
 export function transcricao(msgs: MsgRevisao[]): string {
   const linhas = msgs.map(m => {
     const hora = new Date(m.criado_em).toISOString().slice(11, 16)
-    const quem = m.direcao === 'entrada' ? 'CLIENTE' : m.autor === 'humano' ? 'LUÍS' : 'ANA'
+    const quem = m.direcao === 'entrada' ? 'CLIENTE' : m.autor === 'humano' ? 'LUÍS' : m.autor === 'alfred' ? 'ALFRED' : 'ANA'
     const corpo = (m.texto ?? '').trim()
     const rot = m.tipo !== 'texto' ? ROTULO[m.tipo] ?? `[${m.tipo}]` : ''
     return `[${hora}] ${quem}: ${[rot, corpo.startsWith('[') && rot ? '' : corpo].filter(Boolean).join(' ')}`.trim()
