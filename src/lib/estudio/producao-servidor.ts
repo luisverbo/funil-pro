@@ -14,6 +14,7 @@
 async function carregarSharp() { return (await import('sharp')).default }
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { enviarMidiaCloud, enviarTextoCloud } from '@/lib/whatsapp-cloud'
+import { avisarAlfred } from './alfred'
 import { BUCKET_CLIENTES, BUCKET_ENTREGAS, preencherPrompt, urlPublicaDoCatalogo, ehTemaCasal } from './catalogo'
 import {
   faltaParaFila, mensagemNovoPedido, atrasado, melhorTentativa, precisaRefazer, posesPendentes,
@@ -293,12 +294,17 @@ export async function entregarPedido(admin: SupabaseClient, pedidoId: string): P
     await registrarSaida(admin, p.tenant_id, c.id, s, 'texto', t)
   }
   const a6 = audios.get(`a6|${idioma}`)
+  // Conversa do Alfred: as fotos saem, mas quem fecha a entrega (textos, áudio, oferta) é ele.
+  const comAlfred = c.atendente === 'alfred'
+  if (comAlfred) await avisarAlfred(admin, c, `${enviadas} foto(s) ${previa ? 'da prévia' : 'do pedido'} acabaram de ser entregues à cliente nesta conversa.`)
   const urlA6 = a6 ? urlPublicaDoCatalogo(a6, process.env.NEXT_PUBLIC_SUPABASE_URL ?? '') : null
-  if (urlA6 && !p.ajuste_em) {
+  if (comAlfred) { /* sem fala automática */ }
+  else if (urlA6 && !p.ajuste_em) {
     const s = await enviarMidiaCloud(cfg.con, c.wa_id, 'audio', urlA6)
     await registrarSaida(admin, p.tenant_id, c.id, s, 'audio', '[🎙 A6]', { media_mime: 'audio/ogg' })
   } else if (!p.ajuste_em) await texto('a6')
-  if (previa) await texto('previa_entregue')
+  if (comAlfred) { /* idem */ }
+  else if (previa) await texto('previa_entregue')
   else if (!p.ajuste_em) { await texto('entrega_ajuste'); if (cheio) await texto('upsell_oferta') }
 
   // Custo de IA do pedido (conversa + geração por API).
@@ -310,7 +316,7 @@ export async function entregarPedido(admin: SupabaseClient, pedidoId: string): P
   // Pacote: etapa 'entregue' (ajuste grátis / +5 fotos), sem cobranças.
   await admin.from('estudio_contatos').update(previa
     ? { ultima_ana_em: new Date().toISOString(), dados: { ...d, aguardando_previa: false, aguardando_desde: new Date().toISOString() }, cobrancas: 0 }
-    : { etapa: 'entregue', pedido_atual_id: pedidoId, dados: { ...d, upsell_oferecido: !!cheio, aguardando_desde: new Date().toISOString() }, cobrancas: 3, ultima_ana_em: new Date().toISOString() },
+    : { etapa: 'entregue', pedido_atual_id: pedidoId, dados: { ...d, upsell_oferecido: !!cheio && !comAlfred, aguardando_desde: new Date().toISOString() }, cobrancas: 3, ultima_ana_em: new Date().toISOString() },
   ).eq('id', c.id)
   return { enviadas }
 }

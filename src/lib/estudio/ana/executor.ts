@@ -5,6 +5,7 @@
 // ============================================================================
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { enviarMidiaCloud, enviarTextoCloud } from '@/lib/whatsapp-cloud'
+import { avisarAlfred } from '../alfred'
 import { BUCKET_CATALOGO, BUCKET_CLIENTES, caminhosDaCliente, urlPublicaDoCatalogo, ehTemaCasal, poseLevaIdade as poseLevaIdadeCena } from '../catalogo'
 import { proximoPasso, lembreteDaEtapa, mensagensDaRetomada, preferenciasVencidas, idiomaDaMensagem, cobrancaDevida, proximaPreferencia, ordemDosTemas, type Acao, type Contexto, type Dados, type Entrada, type Etapa, type Preco } from './maquina'
 import { caminhoPdfIdioma, linkDoCatalogo, nomeDoPdf } from '../catalogo-idiomas'
@@ -140,6 +141,8 @@ export async function rodarAna(admin: SupabaseClient, con: Conexao, contatoId: s
   // Sem as colunas da Fase 3, a Ana não guardaria a etapa e repetiria as
   // boas-vindas a cada mensagem: melhor falhar e cair na resposta de teste.
   if (!c || !('dados' in (bruto as object)) || !('cobrancas' in (bruto as object))) throw new Error('SQL da Fase 3 (20261027000000_estudio_ia_ana.sql) pendente')
+  // Passou para o Alfred com mensagem ainda na fila: a Ana não responde mais.
+  if ((bruto as { atendente?: string }).atendente === 'alfred') return c.etapa ?? 'inicio'
   let idioma = idiomaDaAna(c.idioma)
   let pedidoId = c.pedido_atual_id
   // 1ª mensagem claramente em outro idioma: segue o idioma da mensagem.
@@ -653,7 +656,7 @@ export async function rodadaDeCobrancas(admin: SupabaseClient, agora: Date = new
  * texto no idioma da cliente, registrado no chat, e etapa nova da conversa.
  */
 export async function falarComCliente(admin: SupabaseClient, tenantId: string, contatoId: string, chave: string, novaEtapa?: Etapa, extra: Record<string, string | number> = {}): Promise<{ ok: boolean; erro?: string }> {
-  const { data: c } = await admin.from('estudio_contatos').select('id, tenant_id, wa_id, nome, idioma, dados, etapa').eq('id', contatoId).eq('tenant_id', tenantId).maybeSingle()
+  const { data: c } = await admin.from('estudio_contatos').select('*').eq('id', contatoId).eq('tenant_id', tenantId).maybeSingle()
   if (!c) return { ok: false, erro: 'Conversa não encontrada.' }
   // Pagou (Hotmart / aprovado na tela) enquanto ainda manda fotos e poses: a conversa
   // continua na coleta; o pedido entra na fila quando ela completar.
@@ -667,6 +670,12 @@ export async function falarComCliente(admin: SupabaseClient, tenantId: string, c
     nome: d.nome ?? c.nome ?? '', prazo: PRAZO_MIN, qtd: d.pacote_qtd ?? '',
     valor: d.valor_cents !== undefined ? dinheiro(d.valor_cents, d.moeda ?? 'BRL', idioma) : '', ...extra,
   }, textos)
+  // Conversa do Alfred: a Ana não fala. O recado (pagamento, atraso…) vai para ele dar com as palavras dele.
+  if (c.atendente === 'alfred') {
+    await avisarAlfred(admin, c, `O sistema diria à cliente: "${t}"`)
+    if (novaEtapa) await admin.from('estudio_contatos').update({ etapa: novaEtapa }).eq('id', c.id)
+    return { ok: true }
+  }
   const s = await enviarTextoCloud(cfg as Conexao, c.wa_id, t)
   await registrar(admin, c as Contato, s, 'texto', t)
   const agora = new Date().toISOString()

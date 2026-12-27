@@ -18,6 +18,8 @@ const PUBLIC_PREFIXES = [
   '/api/cron/publicar-instagram',
   // Cobranças da Ana (Estúdio IA): sem sessão, protegida pelo segredo do pg_cron.
   '/api/cron/estudio-cobrancas', '/api/cron/estudio-producao', '/api/cron/estudio-supervisor',
+  // Respostas do Alfred: sem sessão, protegida pelo mesmo segredo do pg_cron.
+  '/api/cron/alfred-outbox',
   '/api/agents/meetings/remind',
   '/privacidade',
   '/api/track',

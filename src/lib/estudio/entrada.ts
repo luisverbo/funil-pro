@@ -20,6 +20,7 @@ import { Cronometro } from './tempos'
 import { processarConversa } from './ana/fila'
 import { pareceRobo } from './ana/robo'
 import { encerrarConversa } from './encerrar'
+import { copiarParaAlfred } from './alfred'
 import { anuncioDoReferral, atualizacaoDeOrigem } from './anuncios'
 
 export interface ConfigEstudio {
@@ -153,6 +154,12 @@ export async function processarEntradaEstudio(admin: SupabaseClient, cfg: Config
 
   // Push no celular do Luís (app fechado também) — mensagem nova (reação não).
   if (tipo !== 'reacao') void avisarAparelhos(admin, cfg.tenant_id)
+
+  // Alfred atendendo: a Ana fica muda e a mensagem vai para a caixa de entrada dele.
+  if (existente?.atendente === 'alfred') {
+    await copiarParaAlfred(admin, { wa_id: m.de, nome: existente.nome ?? m.nome ?? null, tipo, texto, media_path: midia?.path ?? null, wamid: m.wamid })
+    await fechar(); return
+  }
 
   // Luís atendendo: a Ana fica quieta.
   const modo = devolver ? 'ana' : (existente?.modo ?? 'ana')

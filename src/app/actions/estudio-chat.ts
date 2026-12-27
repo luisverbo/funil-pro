@@ -65,6 +65,8 @@ export interface ContatoChat {
   modo: string; humano_fixo: boolean; precisa_humano: boolean; etapa: string | null
   janela_ate: string | null; pedido_status: string | null
   encerrada_em?: string | null; encerrada_motivo?: string | null
+  /** Quem atende: ana | alfred | humano. */
+  atendente: string
 }
 
 export async function listarConversasChat(busca?: string): Promise<{ contatos: ContatoChat[]; error?: string }> {
@@ -89,7 +91,7 @@ export async function listarConversasChat(busca?: string): Promise<{ contatos: C
         nao_lidas: Number(c.nao_lidas ?? 0), modo: c.modo ?? 'ana', humano_fixo: !!c.humano_fixo,
         precisa_humano: !!c.precisa_humano, etapa: c.etapa ?? null, janela_ate: c.janela_ate ?? null,
         pedido_status: ultimoPedido.get(c.id) ?? null,
-        encerrada_em: c.encerrada_em ?? null, encerrada_motivo: c.encerrada_motivo ?? null,
+        encerrada_em: c.encerrada_em ?? null, encerrada_motivo: c.encerrada_motivo ?? null, atendente: c.atendente ?? c.modo ?? 'ana',
       })),
     }
   } catch (err) { return { contatos: [], error: String(err) } }
@@ -149,6 +151,7 @@ export async function abrirConversaChat(contatoId: string, marcarLida = true): P
         etapa: (c.etapa as string) ?? null, janela_ate: c.janela_ate, pedido_status: pedidos[0]?.status ?? null,
         notas: (c.notas as string) ?? null, humano_desde: (c.humano_desde as string) ?? null,
         encerrada_em: (c.encerrada_em as string) ?? null, encerrada_motivo: (c.encerrada_motivo as string) ?? null,
+        atendente: (c.atendente as string) ?? (c.modo as string) ?? 'ana',
       },
       mensagens, pedidos,
     }
@@ -297,20 +300,27 @@ export async function enviarModeloChat(contatoId: string, nome: string, idioma: 
 
 // ── Atendimento ─────────────────────────────────────────────────────────────
 
-/** Assumir: Luís atende e a Ana NÃO volta sozinha. Devolver: Ana volta já. */
-export async function definirAtendimentoChat(contatoId: string, quem: 'luis' | 'ana' | 'encerrar'): Promise<{ success: boolean; error?: string; retomou?: 'respondeu' | 'nada' }> {
+/** Assumir: Luís atende e a Ana NÃO volta sozinha. Devolver: Ana volta já. Alfred: atende pela ponte (alfred_inbox/outbox). */
+export async function definirAtendimentoChat(contatoId: string, quem: 'luis' | 'ana' | 'alfred' | 'encerrar'): Promise<{ success: boolean; error?: string; retomou?: 'respondeu' | 'nada' }> {
   try {
     const tenantId = await getTenantId()
     await contatoDoTenant(tenantId, contatoId)
     const { encerrarConversa, limparEncerramento } = await import('@/lib/estudio/encerrar')
     // Encerrar: Ana para de vez nesta conversa (sem push, sem IA) até reabrir.
     if (quem === 'encerrar') { await encerrarConversa(createAdminClient(), contatoId, 'manual'); return { success: true } }
+    if (quem === 'alfred') {
+      // O gatilho do banco põe modo 'humano' fixo e tira o "encerrada" junto.
+      const { error } = await createAdminClient().from('estudio_contatos').update({ atendente: 'alfred', precisa_humano: false }).eq('id', contatoId).eq('tenant_id', tenantId)
+      return error ? { success: false, error: /atendente|schema cache/i.test(error.message) ? 'Falta rodar o SQL do Alfred (20261227000000_estudio_ia_alfred.sql) no Supabase.' : error.message } : { success: true }
+    }
     await limparEncerramento(createAdminClient(), contatoId)
     const upd = quem === 'luis'
       ? { modo: 'humano', humano_fixo: true, humano_desde: new Date().toISOString(), precisa_humano: false }
       : { modo: 'ana', humano_fixo: false, humano_desde: null, precisa_humano: false }
     const admin = createAdminClient()
-    const { error } = await admin.from('estudio_contatos').update(upd).eq('id', contatoId).eq('tenant_id', tenantId)
+    // `atendente` vai junto (do Alfred para o Luís o modo não muda). Sem a coluna ainda: só o modo.
+    let { error } = await admin.from('estudio_contatos').update({ ...upd, atendente: upd.modo }).eq('id', contatoId).eq('tenant_id', tenantId)
+    if (error && /atendente/i.test(error.message)) ({ error } = await admin.from('estudio_contatos').update(upd).eq('id', contatoId).eq('tenant_id', tenantId))
     if (error) return { success: false, error: aviso(error.message) }
     // Devolveu: a Ana lê onde parou e continua sozinha (responde a cliente ou faz a próxima pergunta).
     if (quem === 'ana') {
