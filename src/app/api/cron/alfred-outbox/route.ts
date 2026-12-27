@@ -27,7 +27,8 @@ async function segredoDoBancoConfere(request: Request): Promise<boolean> {
 async function executar(request: Request) {
   if (!(await segredoDoBancoConfere(request))) {
     const auth = evaluateCronAuth(request)
-    if (!auth.allowed) { logCronAuth(auth, request, 401); return NextResponse.json(CRON_UNAUTHORIZED_BODY, { status: 401 }) }
+    // Rota nova: sempre exige segredo, mesmo com CRON_AUTH_ENFORCE desligado (modo de transição dos crons antigos).
+    if (auth.mode !== 'authenticated') { logCronAuth(auth, request, 401); return NextResponse.json(CRON_UNAUTHORIZED_BODY, { status: 401 }) }
     logCronAuth(auth, request, 200)
   }
   try {
